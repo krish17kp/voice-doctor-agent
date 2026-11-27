@@ -45,7 +45,7 @@ export function useCall(onToolEvent) {
 
   const add = (who, text) => setLines((l) => {
     const last = l[l.length - 1];
-    if (last?.who === who && last.text.endsWith(text)) return l; // RTVI can resend the same output
+    if (last?.who === who && last.text.includes(text)) return l; // never show the same words twice
     // Bot text streams in sentence by sentence: glue it onto the same bubble.
     if (who === "bot" && last?.who === "bot" && !last.done) return [...l.slice(0, -1), { ...last, text: `${last.text} ${text}` }];
     return [...l, { who, text }];

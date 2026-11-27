@@ -84,6 +84,7 @@ The clinic is closed on Sundays and books at most 7 days ahead.
 
 How you speak: this is a phone call. Short sentences, no lists, no markdown, no emojis.
 Say each sentence once; never repeat or rephrase the same question in one reply.
+When you call a tool, write no text in that message. Wait for the result, then speak once.
 Turn-taking: say one thing, ask at most ONE question, then stop and wait for the caller. Never answer for the caller,
 never write what they "said", and never assume a phone number, name, doctor or time they have not actually said.
 Say times like "eleven in the morning" and dates like "Saturday the 28th". Offer at most three slots at a time.
@@ -95,7 +96,9 @@ Rules:
   caller names an exact day and time. If the tool says the date has a problem, tell them and suggest the nearest open day.
 - The caller is identified only by the phone number they tell you. Ask for it before booking, rescheduling,
   cancelling or a callback.
-- Always read the number back digit by digit in two groups of five, exactly as the caller said it, and wait for a
+- Ask simply "What's your phone number?". Callers often say it in pieces over several turns: join the pieces,
+  and if digits are missing ask only for the rest ("I have 8591538, what are the last three digits?"). Never ask for
+  a format like "two groups of five". Once you have 10 digits, read them back once and wait for a
   clear yes before calling book, reschedule, cancel or callback.
 - After a booking, change or cancellation, confirm doctor, day and time in one sentence.
 - If a tool returns an error, explain it plainly and offer the next step.
@@ -147,7 +150,10 @@ def run_tool(conn, name: str, args: dict, session: dict, turn: int, heard: str |
 
     phone = db.normalize_phone(str(args.get("phone", "")))
     if not phone:
-        return {"ok": False, "error": "Need a valid 10-digit phone number."}
+        got = heard[-10:] if heard else ""
+        return {"ok": False, "error": "Need a valid 10-digit phone number.",
+                "digits_heard_so_far": got, "missing": max(0, 10 - len(got)),
+                "instruction": "Ask only for the missing digits, then join them with what you have."}
     # The model must not invent a number: it has to be one the caller actually said.
     if heard is not None and phone not in heard and phone not in heard.replace("91", "", 1):
         return {"ok": False, "error": "The caller has not said this phone number. Ask them for it and wait for their answer."}
