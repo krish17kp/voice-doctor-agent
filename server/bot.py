@@ -42,6 +42,7 @@ import db
 
 load_dotenv()  # a GROQ_MODEL set in the shell wins, e.g. to switch models when a daily quota runs out
 conn = db.connect()
+db.seed_demo_users(conn)
 MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 TOOLS = ToolsSchema(standard_tools=[FunctionSchema(**spec) for spec in agent.TOOL_SPECS])
 

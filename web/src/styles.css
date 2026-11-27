@@ -316,3 +316,7 @@ body, .card, .frame { transition: background-color .25s, border-color .25s, colo
 .auth-links button { font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .auth-links button:hover { color: var(--ink); }
 .primary:disabled { opacity: .6; cursor: wait; }
+.demo-box { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px dashed var(--line); border-radius: 10px; }
+.demo-box button { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--soft); font-size: 11px; text-align: left; transition: background .2s; }
+.demo-box button:hover { background: var(--line); }
+.demo-box span { color: var(--muted); font-family: ui-monospace, monospace; }

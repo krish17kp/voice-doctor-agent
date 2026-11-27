@@ -347,3 +347,15 @@ def finish_reset(conn, email: str, code: str, password: str) -> dict:
     conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))  # old logins stop working
     conn.commit()
     return {"ok": True}
+
+
+# Demo logins for reviewers, shown on the sign-in page. Created once if missing.
+DEMO_USERS = [("Clinic Admin", "admin@citycare.in", "admin1234", "admin"),
+              ("Front Desk", "frontdesk@citycare.in", "frontdesk123", "staff")]
+
+
+def seed_demo_users(conn) -> None:
+    for name, email, pw, role in DEMO_USERS:
+        if not conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+            conn.execute("INSERT INTO users (name, email, pw_hash, role) VALUES (?, ?, ?, ?)", (name, email, _hash(pw), role))
+    conn.commit()

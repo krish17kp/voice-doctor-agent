@@ -2,7 +2,15 @@
 
 A phone-style voice agent that books, reschedules and cancels doctor appointments. You talk to it in the browser, in English or Hindi. It checks a real database before it offers any time, reads your phone number back before it changes anything, and the front-desk dashboard updates while you are still on the call.
 
-**Live dashboard:** https://city-care-voice-desk.vercel.app (demo login `frontdesk@citycare.in` / `citycare`)
+**Live dashboard:** https://city-care-voice-desk.vercel.app
+
+| Role | Email | Password | Sees |
+|---|---|---|---|
+| Admin | `admin@citycare.in` | `admin1234` | everything, including voice analytics and the call log |
+| Front desk | `frontdesk@citycare.in` | `frontdesk123` | appointments, calendar, doctors, callbacks, calls |
+
+You can also create an account on the sign-up page. Admin sign-up asks for the admin code (`citycare-admin`, set with `ADMIN_CODE`). Forgot password shows a 6-digit reset code on screen, because no email service is connected.
+
 The voice bot runs on my machine behind a Cloudflare tunnel, so calls on the live site only work while it is up. See [Limits](#limits).
 
 ## LLM used
@@ -147,5 +155,5 @@ web/
 - **No TURN server.** WebRTC audio goes peer-to-peer using STUN. That works on home and mobile networks, but strict office networks can block the audio even when the page loads.
 - **No barge-in.** Muting the mic while the bot speaks fixed self-echo on laptops, but you can't interrupt it mid-sentence. With headphones, removing the mute strategy brings barge-in back.
 - **The read-back guard checks that the caller replied, not that they said yes.** The prompt covers the "no" case. A stricter version would classify the reply.
-- **The login is a demo gate.** It is client-side only, and there are no staff accounts.
+- **Password reset codes are shown on screen** because no email service is connected. Sessions are random tokens in SQLite, and passwords are salted scrypt hashes. The server checks the role on every data route.
 - **SQLite** with one connection on one event loop is enough for a single clinic process. More than one bot process would need Postgres. The partial unique index ports over unchanged.
