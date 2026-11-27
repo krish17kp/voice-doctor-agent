@@ -140,7 +140,7 @@ export default function App() {
                     <table>
                       <thead><tr><th>No</th><th>Date</th><th>Patient</th><th>Time</th><th>Doctor</th><th>Speciality</th><th>Status</th></tr></thead>
                       <tbody>
-                        {rows.slice(0, 7).map((a, i) => (
+                        {rows.slice(0, 10).map((a, i) => (
                           <tr key={a.id} className={flash === a.id ? "flash" : ""}>
                             <td className="muted">{String(i + 1).padStart(2, "0")}</td>
                             <td className="muted">{day(a.start)}</td>
