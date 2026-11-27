@@ -299,3 +299,20 @@ body, .card, .frame { transition: background-color .25s, border-color .25s, colo
   .login-side .wave { display: none; }
   .login-form { padding: 28px 24px; }
 }
+
+/* Auth extras */
+.clinic-logo { width: 38px; height: 38px; flex: none; }
+.login-side .clinic-logo { width: 46px; height: 46px; }
+.login-side .clinic-logo rect { fill: #fff; }
+.login-side .clinic-logo path:first-of-type { fill: #33363d; }
+.roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.role { text-align: left; padding: 12px; border: 1px solid var(--line); border-radius: 10px; transition: border-color .2s, background .2s; }
+.role b { font-size: 12px; display: block; }
+.role small { font-size: 10px; margin-top: 3px; }
+.role.on { border-color: var(--graphite); background: var(--soft); }
+:root[data-theme="dark"] .role.on { border-color: var(--ink); }
+.ok-msg { color: var(--green); font-size: 12px; line-height: 1.5; }
+.auth-links { display: flex; justify-content: space-between; gap: 10px; }
+.auth-links button { font-size: 12px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.auth-links button:hover { color: var(--ink); }
+.primary:disabled { opacity: .6; cursor: wait; }

@@ -3,13 +3,15 @@ import { useCall } from "./call.js";
 import { Icon } from "./icons.jsx";
 
 const API = import.meta.env.VITE_API_URL || "";
-const get = (path) => fetch(API + path).then((r) => r.json());
+const TOKEN = { current: null };
+const get = (path) => fetch(API + path, { headers: TOKEN.current ? { Authorization: `Bearer ${TOKEN.current}` } : {} })
+  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
 const store = { // localStorage can throw (private mode): never let it break the page
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* ignore */ } },
 };
 
-const TAGS = [["cyan", "Accepting today"], ["mint", "Voice booking"], ["peach", "Mon to Sat"]];
+
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SPEC_ICON = {
   "General Physician": "steth", Cardiologist: "heart", Dermatologist: "sparkle", Orthopedic: "bone",
@@ -17,8 +19,6 @@ const SPEC_ICON = {
   Psychiatrist: "smile", Neurologist: "brain", Gastroenterologist: "stomach", Endocrinologist: "droplet",
   Pulmonologist: "lungs", Urologist: "droplet",
 };
-// Demo gate only: there is no user system behind this dashboard.
-const DEMO = { email: "frontdesk@citycare.in", password: "citycare" };
 
 const slug = (name) => name.toLowerCase().replace(/^dr\.?\s*/, "").replace(/\W+/g, "-");
 const initials = (name) => name.replace(/^Dr\.?\s*/, "").split(" ").map((w) => w[0]).join("").slice(0, 2);
@@ -55,45 +55,104 @@ function Count({ n }) {
   return typeof shown === "number" ? shown.toLocaleString("en-IN") : shown;
 }
 
-function Login({ onIn }) {
-  const [email, setEmail] = useState(DEMO.email), [pw, setPw] = useState(""), [err, setErr] = useState("");
-  const submit = (e) => {
-    e.preventDefault();
-    if (email.trim().toLowerCase() === DEMO.email && pw === DEMO.password) onIn();
-    else setErr("Wrong email or password.");
+// Staff accounts live in the bot's SQLite DB. Token in localStorage, sent as a Bearer header.
+async function post(path, body) {
+  const r = await fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || "Something went wrong. Try again.");
+  return data;
+}
+
+function Auth({ onIn }) {
+  const [mode, setMode] = useState("in"); // in | up | forgot | reset
+  const [f, setF] = useState({ name: "", email: "", password: "", role: "staff", admin_code: "", code: "" });
+  const [msg, setMsg] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const go = (m) => { setMode(m); setErr(""); setMsg(""); };
+  const submit = async (e) => {
+    e.preventDefault(); setErr(""); setBusy(true);
+    try {
+      if (mode === "in") onIn(await post("/api/auth/login", f));
+      if (mode === "up") onIn(await post("/api/auth/signup", f));
+      if (mode === "forgot") {
+        const r = await post("/api/auth/forgot", { email: f.email });
+        setMode("reset");
+        setMsg(r.demo_code ? `Demo mode has no email service, so here is your code: ${r.demo_code}` : "If that email has an account, a code is on its way.");
+      }
+      if (mode === "reset") { await post("/api/auth/reset", f); go("in"); setMsg("Password changed. Sign in with the new one."); }
+    } catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
+  const title = { in: "Sign in", up: "Create account", forgot: "Reset password", reset: "Set a new password" }[mode];
   return (
     <div className="stage login-stage">
       <div className="login card">
         <div className="login-side">
-          <div className="logo"><Icon name="plus" /></div>
+          <Logo />
           <h1>City Care Clinic</h1>
-          <p>Front desk with an AI voice receptionist. Patients call, it books, the board updates live.</p>
+          <p>Patients phone the AI receptionist to book, move or cancel an appointment. Every booking shows up here while the call is still going.</p>
           <div className="wave idle">{Array.from({ length: 28 }, (_, i) => <i key={i} style={{ height: `${20 + 60 * Math.abs(Math.sin(i * 0.7))}%`, animationDelay: `${i * 60}ms` }} />)}</div>
         </div>
         <form className="login-form" onSubmit={submit}>
-          <h2>Sign in</h2>
-          <small>Front desk staff only</small>
-          <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required /></label>
-          <label>Password<input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required autoFocus /></label>
+          <h2>{title}</h2>
+          {mode === "up" && <label>Full name<input value={f.name} onChange={set("name")} autoComplete="name" required /></label>}
+          <label>Email<input type="email" value={f.email} onChange={set("email")} autoComplete="username" required /></label>
+          {mode === "reset" && <label>6-digit code<input value={f.code} onChange={set("code")} inputMode="numeric" maxLength={6} required /></label>}
+          {mode !== "forgot" && (
+            <label>{mode === "reset" ? "New password" : "Password"}
+              <input type="password" value={f.password} onChange={set("password")} minLength={mode === "in" ? undefined : 8}
+                autoComplete={mode === "in" ? "current-password" : "new-password"} required />
+            </label>
+          )}
+          {mode === "up" && (
+            <div className="roles" role="radiogroup" aria-label="Role">
+              {[["staff", "Front desk", "Appointments, calls, callbacks"], ["admin", "Admin", "Also call log and voice analytics"]].map(([v, t, d]) => (
+                <button type="button" key={v} role="radio" aria-checked={f.role === v} className={f.role === v ? "role on" : "role"} onClick={() => setF({ ...f, role: v })}>
+                  <b>{t}</b><small>{d}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {mode === "up" && f.role === "admin" && <label>Admin code<input value={f.admin_code} onChange={set("admin_code")} required /></label>}
+          {msg && <p className="ok-msg" role="status">{msg}</p>}
           {err && <p className="err" role="alert">{err}</p>}
-          <button className="primary" type="submit">Sign in <Icon name="arrow" /></button>
-          <p className="hint">Demo: {DEMO.email} / {DEMO.password}</p>
+          <button className="primary" type="submit" disabled={busy}>{busy ? "Please wait..." : title} <Icon name="arrow" /></button>
+          <div className="auth-links">
+            {mode === "in" && <><button type="button" onClick={() => go("up")}>Create an account</button><button type="button" onClick={() => go("forgot")}>Forgot password?</button></>}
+            {mode !== "in" && <button type="button" onClick={() => go("in")}>Back to sign in</button>}
+          </div>
         </form>
       </div>
     </div>
   );
 }
 
-export default function App() {
-  const [authed, setAuthed] = useState(() => store.get("cc_auth") === "1");
-  const [dark, setDark] = useState(() => store.get("cc_theme") === "dark");
-  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; store.set("cc_theme", dark ? "dark" : null); }, [dark]);
-  if (!authed) return <Login onIn={() => { store.set("cc_auth", "1"); setAuthed(true); }} />;
-  return <Dashboard dark={dark} setDark={setDark} onOut={() => { store.set("cc_auth", null); setAuthed(false); }} />;
+function Logo() {
+  return (
+    <svg className="clinic-logo" viewBox="0 0 40 40" aria-label="City Care Clinic">
+      <rect width="40" height="40" rx="11" fill="#33363d" />
+      <path d="M16 9h8v7h7v8h-7v7h-8v-7H9v-8h7z" fill="#fff" />
+      <path d="M11 20h5l2-4 4 8 2-4h5" fill="none" stroke="#27bc93" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
-function Dashboard({ dark, setDark, onOut }) {
+export default function App() {
+  const [session, setSession] = useState(() => { try { return JSON.parse(store.get("cc_session")); } catch { return null; } });
+  const [dark, setDark] = useState(() => store.get("cc_theme") === "dark");
+  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; store.set("cc_theme", dark ? "dark" : null); }, [dark]);
+  TOKEN.current = session?.token;
+  // A stale token (server restarted, password reset) sends you back to sign in.
+  useEffect(() => { if (session) get("/api/auth/me").catch(() => out()); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const out = () => {
+    if (TOKEN.current) fetch(API + "/api/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${TOKEN.current}` } }).catch(() => {});
+    store.set("cc_session", null); setSession(null);
+  };
+  if (!session) return <Auth onIn={(s) => { store.set("cc_session", JSON.stringify(s)); setSession(s); }} />;
+  return <Dashboard user={session.user} dark={dark} setDark={setDark} onOut={out} />;
+}
+
+function Dashboard({ user, dark, setDark, onOut }) {
+  const admin = user.role === "admin";
   const [doctors, setDoctors] = useState([]);
   const [appts, setAppts] = useState([]);
   const [calls, setCalls] = useState([]);
@@ -110,7 +169,7 @@ function Dashboard({ dark, setDark, onOut }) {
   const refresh = useCallback(() => Promise.all([
     get("/api/doctors").then(setDoctors),
     get("/api/appointments").then(setAppts),
-    get("/api/calls").then(setCalls),
+    admin ? get("/api/calls").then(setCalls) : Promise.resolve(),
     get("/api/callbacks").then(setCallbacks),
   ]).catch(() => {}), []);
 
@@ -137,6 +196,7 @@ function Dashboard({ dark, setDark, onOut }) {
   // Typing a doctor or speciality spotlights the first match.
   const doc = (q && docMatches[0]?.[0]) || doctors[featured];
   const openSlots = doctors.reduce((n, d) => n + d.slots.length, 0);
+  const freeToday = doctors.reduce((n, d) => n + d.slots.filter((s) => s.start.startsWith(today) && new Date(s.start) > now).length, 0);
   const todays = booked.filter((a) => a.start.startsWith(today)).length;
 
   const events = [
@@ -154,7 +214,7 @@ function Dashboard({ dark, setDark, onOut }) {
         <nav className="rail">
           <div className="logo"><Icon name="plus" /></div>
           <div className="rail-links">
-            {[["grid", "dashboard", "Dashboard"], ["calendar", "doctors", "Doctors"], ["chart", "voice", "Voice analytics"], ["inbox", "callbacks", "Callbacks"], ["folder", "calls", "Call log"]].map(([icon, v, label]) => (
+            {[["grid", "dashboard", "Dashboard"], ["calendar", "doctors", "Doctors"], admin && ["chart", "voice", "Voice analytics"], ["inbox", "callbacks", "Callbacks"], admin && ["folder", "calls", "Call log"]].filter(Boolean).map(([icon, v, label]) => (
               <button key={v} className={view === v ? "rail-btn active" : "rail-btn"} onClick={() => setView(v)} aria-label={label} title={label}>
                 <Icon name={icon} />
               </button>
@@ -188,8 +248,8 @@ function Dashboard({ dark, setDark, onOut }) {
               <button className="dot-btn" onClick={() => setDark(!dark)} aria-label={dark ? "Light mode" : "Dark mode"} title={dark ? "Light mode" : "Dark mode"}>
                 <Icon name={dark ? "sun" : "moon"} />
               </button>
-              <div className="avatar">FD</div>
-              <div className="who"><b>Front Desk</b><small>City Care Clinic</small></div>
+              <Logo />
+              <div className="who"><b>{user.name}</b><small>{admin ? "Admin" : "Front desk"} · City Care Clinic</small></div>
             </div>
           </header>
 
@@ -208,11 +268,17 @@ function Dashboard({ dark, setDark, onOut }) {
                           </div>
                           <button className="round" onClick={() => { setQuery(""); setFeatured((doctors.indexOf(doc) + 1) % doctors.length); }} aria-label="Next doctor" title="Next doctor"><Icon name="chevron" /></button>
                         </div>
-                        <div className="tags">{TAGS.map(([c, t]) => <span key={t} className={`tag ${c}`}>{t}</span>)}</div>
+                        <div className="tags">
+                          <span className="tag cyan">{doc.slots.filter((s) => s.start.startsWith(today)).length} free today</span>
+                          <span className="tag mint">{doc.slots.length} free this week</span>
+                          <span className="tag peach">Mon to Sat, 10 to 6</span>
+                        </div>
                         <p className="bio">
-                          {doc.name.split(" ").slice(-1)} consults Monday to Saturday, 10 AM to 6 PM. {doc.slots.length} open slots
-                          this week{doc.slots[0] ? `, next one ${new Date(doc.slots[0].start).toLocaleDateString("en-GB", { weekday: "long" })} at ${time(doc.slots[0].start)}` : ""}.
-                          Patients book, move or cancel by phone with the AI receptionist; every slot is checked against the live clinic database.
+                          {doc.slots[0]
+                            ? `Next free slot: ${new Date(doc.slots[0].start).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} at ${time(doc.slots[0].start)}.`
+                            : "Fully booked for the next seven days."}{" "}
+                          {booked.filter((a) => a.doctor === doc.name).length} patients booked with {doc.name.split(" ").slice(-1)} so far.
+                          Callers can ask for {doc.name.split(" ").slice(-1)} by name or say they need a {doc.speciality.toLowerCase()}.
                         </p>
                         <div className="hero-actions">
                           <button className="pill dark" onClick={call.start}><Icon name="phone" /> Call to book</button>
@@ -224,7 +290,8 @@ function Dashboard({ dark, setDark, onOut }) {
 
                   <div className="stats">
                     {[["user", "Booked", booked.length, `${todays} today`], ["staff", "Doctors", doctors.length, "15 specialities"],
-                      ["bed", "Open slots", openSlots, "next 7 days"], ["steth", "Calls", calls.length, "handled by AI"]].map(([i, l, n, sub]) => (
+                      ["bed", "Free today", freeToday, `${openSlots} this week`],
+                      admin ? ["steth", "Calls", calls.length, "handled by AI"] : ["inbox", "Callbacks", callbacks.length, "staff to call back"]].map(([i, l, n, sub]) => (
                       <div className="card stat" key={l}><span className="stat-icon"><Icon name={i} /></span><div><small>{l}</small><b><Count n={n} /></b><small className="sub">{sub}</small></div></div>
                     ))}
                   </div>
@@ -260,8 +327,8 @@ function Dashboard({ dark, setDark, onOut }) {
                 </>
               )}
               {view === "doctors" && <Doctors list={docMatches} onPick={(i) => { setQuery(""); setFeatured(i); setView("dashboard"); }} />}
-              {view === "voice" && <Analytics call={call} calls={calls} appts={booked} />}
-              {view === "calls" && <CallLog calls={calls.filter((c) => hit(`${c.phone} ${c.outcome} ${c.summary}`))} />}
+              {admin && view === "voice" && <Analytics call={call} calls={calls} appts={booked} />}
+              {admin && view === "calls" && <CallLog calls={calls.filter((c) => hit(`${c.phone} ${c.outcome} ${c.summary}`))} />}
               {view === "callbacks" && <Callbacks callbacks={callbacks.filter((c) => hit(`${c.phone} ${c.reason}`))} />}
             </section>
 
@@ -282,7 +349,7 @@ function Dashboard({ dark, setDark, onOut }) {
 
               <div className="foot">
                 <button className="card add" onClick={call.start}><Icon name="add" /> Book by voice</button>
-                <button className="see" onClick={() => setView("calls")}>See all <Icon name="arrow" /></button>
+                <button className="see" onClick={() => setView(admin ? "calls" : "callbacks")}>See all <Icon name="arrow" /></button>
               </div>
             </aside>
           </div>
@@ -340,8 +407,8 @@ function VoiceCard({ call, lastCall }) {
         <span className="voice-icon"><Icon name={live ? "wave" : "mic"} /></span>
         <div>
           <b>{live ? callLabel(call) : "AI Receptionist"}</b>
-          <small>{live ? `${clock} · ElevenLabs + Groq` : "Online · English & Hindi · 24×7"}</small>
-          <span>{live ? "Transcript is on the left" : "Book, reschedule or cancel by voice"}</span>
+          <small>{live ? `${clock} · ElevenLabs + Groq` : "Online · English and Hindi"}</small>
+          <span>{live ? "Live transcript on the left" : "Book, reschedule or cancel by voice"}</span>
         </div>
         <button className={live ? "round light end" : "round light pulse"} onClick={live ? call.end : call.start} aria-label={live ? "End call" : "Start call"}>
           <Icon name={live ? "hangup" : "phone"} />

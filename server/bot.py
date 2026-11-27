@@ -9,7 +9,9 @@ import time
 from datetime import datetime
 
 from dotenv import load_dotenv
+from fastapi import Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from loguru import logger
 from openai import AsyncOpenAI
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
@@ -45,7 +47,7 @@ TOOLS = ToolsSchema(standard_tools=[FunctionSchema(**spec) for spec in agent.TOO
 
 # ---- Dashboard API (same process, same DB connection, all on the event loop thread) ----
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST", "PATCH"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST", "PATCH"], allow_credentials=False, allow_headers=["*"])
 
 
 def _masked(rows: list[dict]) -> list[dict]:
@@ -56,23 +58,109 @@ def _masked(rows: list[dict]) -> list[dict]:
     return rows
 
 
+# ---- Auth: staff and admin accounts. Data routes need a session; call log and analytics need admin. ----
+
+ADMIN_CODE = os.getenv("ADMIN_CODE", "citycare-admin")  # asked once at admin sign-up
+
+
+class Signup(BaseModel):
+    name: str
+    email: str
+    password: str
+    role: str = "staff"
+    admin_code: str = ""
+
+
+class Login(BaseModel):
+    email: str
+    password: str
+
+
+class Reset(BaseModel):
+    email: str
+    code: str = ""
+    password: str = ""
+
+
+def _token(authorization: str | None) -> str | None:
+    return authorization.removeprefix("Bearer ").strip() if authorization else None
+
+
+def _need(authorization: str | None, role: str | None = None) -> dict:
+    user = db.user_for(conn, _token(authorization))
+    if not user:
+        raise HTTPException(401, "Sign in first.")
+    if role and user["role"] != role:
+        raise HTTPException(403, "Admins only.")
+    return user
+
+
+@app.post("/api/auth/signup")
+async def api_signup(body: Signup):
+    if body.role not in ("staff", "admin"):
+        raise HTTPException(400, "Pick a role.")
+    if body.role == "admin" and body.admin_code != ADMIN_CODE:
+        raise HTTPException(403, "Wrong admin code.")
+    r = db.signup(conn, body.name, body.email, body.password, body.role)
+    if not r["ok"]:
+        raise HTTPException(400, r["error"])
+    return r
+
+
+@app.post("/api/auth/login")
+async def api_login(body: Login):
+    r = db.login(conn, body.email, body.password)
+    if not r["ok"]:
+        raise HTTPException(401, r["error"])
+    return r
+
+
+@app.get("/api/auth/me")
+async def api_me(authorization: str | None = Header(None)):
+    return _need(authorization)
+
+
+@app.post("/api/auth/logout")
+async def api_logout(authorization: str | None = Header(None)):
+    db.logout(conn, _token(authorization) or "")
+    return {"ok": True}
+
+
+@app.post("/api/auth/forgot")
+async def api_forgot(body: Reset):
+    code = db.start_reset(conn, body.email)
+    # ponytail: no email provider wired up, so demo mode returns the code. Send it by email in production.
+    return {"ok": True, "demo_code": code}
+
+
+@app.post("/api/auth/reset")
+async def api_reset(body: Reset):
+    r = db.finish_reset(conn, body.email, body.code, body.password)
+    if not r["ok"]:
+        raise HTTPException(400, r["error"])
+    return r
+
+
 @app.get("/api/doctors")
 async def api_doctors():
     return db.list_doctors(conn)
 
 
 @app.get("/api/appointments")
-async def api_appointments():
+async def api_appointments(authorization: str | None = Header(None)):
+    _need(authorization)
     return _masked(db.list_appointments(conn))
 
 
 @app.get("/api/callbacks")
-async def api_callbacks():
+async def api_callbacks(authorization: str | None = Header(None)):
+    _need(authorization)
     return _masked(db.list_callbacks(conn))
 
 
 @app.get("/api/calls")
-async def api_calls():
+async def api_calls(authorization: str | None = Header(None)):
+    _need(authorization, "admin")
     return _masked(db.list_calls(conn))
 
 

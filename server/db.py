@@ -68,6 +68,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_booking_per_slot
 CREATE TABLE IF NOT EXISTS callbacks (
     id INTEGER PRIMARY KEY, phone TEXT NOT NULL, reason TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')));
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, pw_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('admin', 'staff')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')));
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')));
+CREATE TABLE IF NOT EXISTS resets (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id), code TEXT NOT NULL, expires TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS calls (
     id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, duration_s INTEGER NOT NULL,
     phone TEXT, outcome TEXT NOT NULL, summary TEXT);
@@ -254,3 +263,87 @@ def list_calls(conn) -> list[dict]:
 
 def _get(conn, appointment_id: int) -> dict:
     return dict(conn.execute(APPOINTMENTS + " WHERE a.id = ?", (appointment_id,)).fetchone())
+
+
+# ---- Staff accounts: salted scrypt hashes, random session tokens, 15-minute reset codes ----
+
+import hashlib, hmac, secrets
+
+
+def _hash(pw: str, salt: bytes | None = None) -> str:
+    salt = salt or secrets.token_bytes(16)
+    return salt.hex() + ":" + hashlib.scrypt(pw.encode(), salt=salt, n=2**14, r=8, p=1).hex()
+
+
+def _check(pw: str, stored: str) -> bool:
+    salt, _ = stored.split(":")
+    return hmac.compare_digest(_hash(pw, bytes.fromhex(salt)), stored)
+
+
+def _user(row) -> dict:
+    return {"id": row["id"], "name": row["name"], "email": row["email"], "role": row["role"]}
+
+
+def _session(conn, user_id: int) -> str:
+    token = secrets.token_urlsafe(32)
+    conn.execute("INSERT INTO sessions (token, user_id) VALUES (?, ?)", (token, user_id))
+    conn.commit()
+    return token
+
+
+def signup(conn, name: str, email: str, password: str, role: str) -> dict:
+    email = email.strip().lower()
+    if len(password) < 8:
+        return {"ok": False, "error": "Password needs at least 8 characters."}
+    try:
+        cur = conn.execute("INSERT INTO users (name, email, pw_hash, role) VALUES (?, ?, ?, ?)",
+                           (name.strip(), email, _hash(password), role))
+        conn.commit()
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        return {"ok": False, "error": "An account with this email already exists."}
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return {"ok": True, "token": _session(conn, row["id"]), "user": _user(row)}
+
+
+def login(conn, email: str, password: str) -> dict:
+    row = conn.execute("SELECT * FROM users WHERE email = ?", (email.strip().lower(),)).fetchone()
+    if not row or not _check(password, row["pw_hash"]):
+        return {"ok": False, "error": "Wrong email or password."}
+    return {"ok": True, "token": _session(conn, row["id"]), "user": _user(row)}
+
+
+def user_for(conn, token: str | None) -> dict | None:
+    row = token and conn.execute(
+        "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?", (token,)).fetchone()
+    return _user(row) if row else None
+
+
+def logout(conn, token: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+    conn.commit()
+
+
+def start_reset(conn, email: str) -> str | None:
+    row = conn.execute("SELECT id FROM users WHERE email = ?", (email.strip().lower(),)).fetchone()
+    if not row:
+        return None
+    code = f"{secrets.randbelow(10**6):06d}"
+    expires = (datetime.now() + timedelta(minutes=15)).isoformat(timespec="seconds")
+    conn.execute("INSERT OR REPLACE INTO resets (user_id, code, expires) VALUES (?, ?, ?)", (row["id"], code, expires))
+    conn.commit()
+    return code
+
+
+def finish_reset(conn, email: str, code: str, password: str) -> dict:
+    if len(password) < 8:
+        return {"ok": False, "error": "Password needs at least 8 characters."}
+    row = conn.execute("SELECT r.user_id, r.code, r.expires FROM resets r JOIN users u ON u.id = r.user_id "
+                       "WHERE u.email = ?", (email.strip().lower(),)).fetchone()
+    if not row or not hmac.compare_digest(row["code"], code.strip()) or row["expires"] < datetime.now().isoformat():
+        return {"ok": False, "error": "That code is wrong or has expired."}
+    conn.execute("UPDATE users SET pw_hash = ? WHERE id = ?", (_hash(password), row["user_id"]))
+    conn.execute("DELETE FROM resets WHERE user_id = ?", (row["user_id"],))
+    conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["user_id"],))  # old logins stop working
+    conn.commit()
+    return {"ok": True}
