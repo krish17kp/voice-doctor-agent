@@ -83,6 +83,7 @@ Calendar (use this to turn "tomorrow", "Monday", "kal", "parso" into a date):
 The clinic is closed on Sundays and books at most 7 days ahead.
 
 How you speak: this is a phone call. Short sentences, no lists, no markdown, no emojis.
+Say each sentence once; never repeat or rephrase the same question in one reply.
 Turn-taking: say one thing, ask at most ONE question, then stop and wait for the caller. Never answer for the caller,
 never write what they "said", and never assume a phone number, name, doctor or time they have not actually said.
 Say times like "eleven in the morning" and dates like "Saturday the 28th". Offer at most three slots at a time.
@@ -113,7 +114,19 @@ def spoken(phone: str) -> str:
     return " ".join(words[:5]) + ", " + " ".join(words[5:])
 
 
-def run_tool(conn, name: str, args: dict, session: dict, turn: int) -> dict:
+WORD_DIGITS = {w: str(i) for i, w in enumerate(DIGITS)} | {"oh": "0", "o": "0", "double": ""}
+
+
+def heard_digits(user_lines: list[str]) -> str:
+    """Every digit the caller has said so far, from numerals or spoken words ("nine eight ...")."""
+    out = []
+    for line in user_lines:
+        for tok in __import__("re").findall(r"[a-z]+|\d", line.lower()):
+            out.append(tok if tok.isdigit() else WORD_DIGITS.get(tok, ""))
+    return "".join(out)
+
+
+def run_tool(conn, name: str, args: dict, session: dict, turn: int, heard: str | None = None) -> dict:
     """Execute one tool call against the DB. Returns the result the model sees.
 
     session: per-call dict this function owns. turn: how many times the caller has spoken so far.
@@ -135,6 +148,9 @@ def run_tool(conn, name: str, args: dict, session: dict, turn: int) -> dict:
     phone = db.normalize_phone(str(args.get("phone", "")))
     if not phone:
         return {"ok": False, "error": "Need a valid 10-digit phone number."}
+    # The model must not invent a number: it has to be one the caller actually said.
+    if heard is not None and phone not in heard and phone not in heard.replace("91", "", 1):
+        return {"ok": False, "error": "The caller has not said this phone number. Ask them for it and wait for their answer."}
     # Read-back rule, enforced in code: the first write for a number is refused with the digits to read out.
     # It goes through only on a later caller turn, i.e. after the caller answered the read-back.
     readback = session.setdefault("readback", {})

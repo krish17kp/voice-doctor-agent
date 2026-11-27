@@ -237,8 +237,9 @@ async def run_bot(transport):
             "phone": None, "outcomes": []}
 
     async def handle_tool(params: FunctionCallParams):
-        turn = sum(1 for m in params.context.get_messages() if isinstance(m, dict) and m.get("role") == "user")
-        result = agent.run_tool(conn, params.function_name, params.arguments, call, turn)
+        said = [m["content"] for m in params.context.get_messages()
+                if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("content"), str)]
+        result = agent.run_tool(conn, params.function_name, params.arguments, call, len(said), agent.heard_digits(said))
         if result.get("ok") and params.function_name != "check_doctor_availability":
             outcome = params.function_name.split("_")[0]  # book / cancel / reschedule / request
             call["outcomes"].append(outcome)
