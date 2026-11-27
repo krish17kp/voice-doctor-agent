@@ -129,8 +129,8 @@ function Auth({ onIn }) {
           <button className="primary" type="submit" disabled={busy}>{busy ? "Please wait..." : title} <Icon name="arrow" /></button>
           {mode === "in" && (
             <div className="demo-box">
-              <small>Demo accounts, click to fill</small>
-              {[["Admin", "admin@citycare.in", "admin1234"], ["Front desk", "frontdesk@citycare.in", "frontdesk123"]].map(([r, e, pw]) => (
+              <small>Reviewer login, click to fill. Front desk staff: create an account.</small>
+              {[["Admin", "admin@citycare.in", "admin1234"]].map(([r, e, pw]) => (
                 <button type="button" key={r} onClick={() => setF({ ...f, email: e, password: pw })}>
                   <b>{r}</b><span>{e} · {pw}</span>
                 </button>
@@ -178,6 +178,7 @@ function Dashboard({ user, dark, setDark, onOut }) {
   const [appts, setAppts] = useState([]);
   const [calls, setCalls] = useState([]);
   const [callbacks, setCallbacks] = useState([]);
+  const [users, setUsers] = useState([]);
   const [view, setView] = useState("dashboard");
   const [featured, setFeatured] = useState(0);
   const [flash, setFlash] = useState(null);
@@ -191,6 +192,7 @@ function Dashboard({ user, dark, setDark, onOut }) {
     get("/api/doctors").then(setDoctors),
     get("/api/appointments").then(setAppts),
     admin ? get("/api/calls").then(setCalls) : Promise.resolve(),
+    admin ? get("/api/users").then(setUsers) : Promise.resolve(),
     get("/api/callbacks").then(setCallbacks),
   ]).catch(() => {}), []);
 
@@ -235,7 +237,7 @@ function Dashboard({ user, dark, setDark, onOut }) {
         <nav className="rail">
           <div className="logo"><Icon name="plus" /></div>
           <div className="rail-links">
-            {[["grid", "dashboard", "Dashboard"], ["calendar", "doctors", "Doctors"], admin && ["chart", "voice", "Voice analytics"], ["inbox", "callbacks", "Callbacks"], admin && ["folder", "calls", "Call log"]].filter(Boolean).map(([icon, v, label]) => (
+            {[["grid", "dashboard", "Dashboard"], ["calendar", "doctors", "Doctors"], admin && ["chart", "voice", "Voice analytics"], ["inbox", "callbacks", "Callbacks"], admin && ["folder", "calls", "Call log"], admin && ["user", "users", "Users"]].filter(Boolean).map(([icon, v, label]) => (
               <button key={v} className={view === v ? "rail-btn active" : "rail-btn"} onClick={() => setView(v)} aria-label={label} title={label}>
                 <Icon name={icon} />
               </button>
@@ -350,6 +352,7 @@ function Dashboard({ user, dark, setDark, onOut }) {
               {view === "doctors" && <Doctors list={docMatches} onPick={(i) => { setQuery(""); setFeatured(i); setView("dashboard"); }} />}
               {admin && view === "voice" && <Analytics call={call} calls={calls} appts={booked} />}
               {admin && view === "calls" && <CallLog calls={calls.filter((c) => hit(`${c.phone} ${c.outcome} ${c.summary}`))} />}
+              {admin && view === "users" && <Users users={users.filter((u) => hit(`${u.name} ${u.email} ${u.role}`))} />}
               {view === "callbacks" && <Callbacks callbacks={callbacks.filter((c) => hit(`${c.phone} ${c.reason}`))} />}
             </section>
 
@@ -564,6 +567,29 @@ function Callbacks({ callbacks }) {
               <tr key={c.id}><td className="muted">{String(i + 1).padStart(2, "0")}</td><td className="muted">{c.created_at}</td><td><b>{masked(c.phone)}</b></td><td>{c.reason}</td></tr>
             ))}
             {!callbacks.length && <tr><td colSpan="4" className="empty">No callback requests.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </article>
+  );
+}
+
+function Users({ users }) {
+  return (
+    <article className="card table-card fade">
+      <div className="table-head"><h2>Registered Users</h2><small>{users.length} accounts</small></div>
+      <div className="table-scroll">
+        <table>
+          <thead><tr><th>No</th><th>Name</th><th>Email</th><th>Role</th><th>Registered</th><th>Last login</th><th>Logins</th></tr></thead>
+          <tbody>
+            {users.map((u, i) => (
+              <tr key={u.id}>
+                <td className="muted">{String(i + 1).padStart(2, "0")}</td><td><b>{u.name}</b></td><td className="muted">{u.email}</td>
+                <td><span className={`status ${u.role === "admin" ? "cancelled" : "booked"}`}>{u.role === "admin" ? "Admin" : "Front desk"}</span></td>
+                <td className="muted">{u.registered_at}</td><td className="muted">{u.last_login || "never"}</td><td className="muted">{u.logins}</td>
+              </tr>
+            ))}
+            {!users.length && <tr><td colSpan="7" className="empty">No accounts yet.</td></tr>}
           </tbody>
         </table>
       </div>

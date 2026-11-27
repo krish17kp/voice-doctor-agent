@@ -7,9 +7,9 @@ A phone-style voice agent that books, reschedules and cancels doctor appointment
 | Role | Email | Password | Sees |
 |---|---|---|---|
 | Admin | `admin@citycare.in` | `admin1234` | everything, including voice analytics and the call log |
-| Front desk | `frontdesk@citycare.in` | `frontdesk123` | appointments, calendar, doctors, callbacks, calls |
+| Front desk | create one on the sign-up page | | appointments, calendar, doctors, callbacks, calls |
 
-You can also create an account on the sign-up page. Admin sign-up asks for the admin code (`citycare-admin`, set with `ADMIN_CODE`). Forgot password shows a 6-digit reset code on screen, because no email service is connected.
+Every sign-up and login is stored with its date and time; admins see them on the Users page. Set `WHATSAPP_PHONE` and `CALLMEBOT_APIKEY` to get a WhatsApp message for each one. Admin sign-up asks for the admin code (`citycare-admin`, set with `ADMIN_CODE`). Forgot password shows a 6-digit reset code on screen, because no email service is connected.
 
 The voice bot runs on my machine behind a Cloudflare tunnel, so calls on the live site only work while it is up. See [Limits](#limits).
 

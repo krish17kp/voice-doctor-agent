@@ -75,6 +75,9 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS sessions (
     token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')));
+CREATE TABLE IF NOT EXISTS logins (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+    at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')));
 CREATE TABLE IF NOT EXISTS resets (
     user_id INTEGER PRIMARY KEY REFERENCES users(id), code TEXT NOT NULL, expires TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS calls (
@@ -310,6 +313,7 @@ def login(conn, email: str, password: str) -> dict:
     row = conn.execute("SELECT * FROM users WHERE email = ?", (email.strip().lower(),)).fetchone()
     if not row or not _check(password, row["pw_hash"]):
         return {"ok": False, "error": "Wrong email or password."}
+    conn.execute("INSERT INTO logins (user_id) VALUES (?)", (row["id"],))
     return {"ok": True, "token": _session(conn, row["id"]), "user": _user(row)}
 
 
@@ -350,8 +354,7 @@ def finish_reset(conn, email: str, code: str, password: str) -> dict:
 
 
 # Demo logins for reviewers, shown on the sign-in page. Created once if missing.
-DEMO_USERS = [("Clinic Admin", "admin@citycare.in", "admin1234", "admin"),
-              ("Front Desk", "frontdesk@citycare.in", "frontdesk123", "staff")]
+DEMO_USERS = [("Clinic Admin", "admin@citycare.in", "admin1234", "admin")]  # front-desk users sign up themselves
 
 
 def seed_demo_users(conn) -> None:
@@ -359,3 +362,12 @@ def seed_demo_users(conn) -> None:
         if not conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
             conn.execute("INSERT INTO users (name, email, pw_hash, role) VALUES (?, ?, ?, ?)", (name, email, _hash(pw), role))
     conn.commit()
+
+
+def list_users(conn) -> list[dict]:
+    """Who registered and when, for the admin Users page. Newest first."""
+    return _rows(conn.execute("""
+        SELECT u.id, u.name, u.email, u.role, u.created_at AS registered_at,
+               (SELECT max(at) FROM logins l WHERE l.user_id = u.id) AS last_login,
+               (SELECT count(*) FROM logins l WHERE l.user_id = u.id) AS logins
+        FROM users u ORDER BY u.id DESC"""))

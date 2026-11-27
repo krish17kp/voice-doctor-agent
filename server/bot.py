@@ -4,8 +4,11 @@ Run: uv run bot.py   (serves WebRTC signalling, the REST API for the dashboard, 
 The agent's brain (prompt, tools) lives in agent.py; this file only wires it to audio.
 """
 
+import asyncio
 import os
 import time
+import urllib.parse
+import urllib.request
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -64,6 +67,25 @@ def _masked(rows: list[dict]) -> list[dict]:
 ADMIN_CODE = os.getenv("ADMIN_CODE", "citycare-admin")  # asked once at admin sign-up
 
 
+def _whatsapp(text: str) -> None:
+    """Ping the owner on WhatsApp via CallMeBot (free). Off unless WHATSAPP_PHONE and CALLMEBOT_APIKEY are set."""
+    phone, key = os.getenv("WHATSAPP_PHONE"), os.getenv("CALLMEBOT_APIKEY")
+    if not (phone and key):
+        return
+    url = "https://api.callmebot.com/whatsapp.php?" + urllib.parse.urlencode({"phone": phone, "text": text, "apikey": key})
+
+    def send():
+        try:
+            urllib.request.urlopen(url, timeout=10).read()
+        except Exception as e:  # an alert must never break sign-in
+            logger.warning(f"whatsapp alert failed: {e}")
+    asyncio.get_running_loop().run_in_executor(None, send)
+
+
+def _stamp() -> str:
+    return datetime.now().strftime("%d %b %Y, %I:%M %p")
+
+
 class Signup(BaseModel):
     name: str
     email: str
@@ -105,6 +127,7 @@ async def api_signup(body: Signup):
     r = db.signup(conn, body.name, body.email, body.password, body.role)
     if not r["ok"]:
         raise HTTPException(400, r["error"])
+    _whatsapp(f"City Care: new {body.role} sign-up\n{r['user']['name']} ({r['user']['email']})\n{_stamp()}")
     return r
 
 
@@ -113,7 +136,14 @@ async def api_login(body: Login):
     r = db.login(conn, body.email, body.password)
     if not r["ok"]:
         raise HTTPException(401, r["error"])
+    _whatsapp(f"City Care: {r['user']['role']} login\n{r['user']['name']} ({r['user']['email']})\n{_stamp()}")
     return r
+
+
+@app.get("/api/users")
+async def api_users(authorization: str | None = Header(None)):
+    _need(authorization, "admin")
+    return db.list_users(conn)
 
 
 @app.get("/api/auth/me")
