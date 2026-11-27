@@ -44,7 +44,7 @@ function Photo({ name, big }) {
   const [step, setStep] = useState(0);
   const cls = big ? "photo big" : "photo";
   if (step === 2) return <div className={`${cls} fallback`}>{initials(name)}</div>;
-  return <img className={cls} src={step === 0 ? `/doctors/${slug(name)}.jpg` : avatar(name)} alt={name} onError={() => setStep(step + 1)} />;
+  return <img className={cls} src={step === 0 ? `/doctors/${slug(name)}.jpg` : `/doctors/${slug(name)}.svg`} alt={name} onError={() => setStep(step + 1)} />;
 }
 
 // Number that counts to its new value, so live updates are visible.
