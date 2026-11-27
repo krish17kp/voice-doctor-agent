@@ -103,15 +103,15 @@ function Auth({ onIn }) {
           <p>Patients phone the AI receptionist to book, move or cancel an appointment. Every booking shows up here while the call is still going.</p>
           <div className="wave idle">{Array.from({ length: 28 }, (_, i) => <i key={i} style={{ height: `${20 + 60 * Math.abs(Math.sin(i * 0.7))}%`, animationDelay: `${i * 60}ms` }} />)}</div>
         </div>
-        <form className="login-form" onSubmit={submit}>
+        <form className="login-form" onSubmit={submit} autoComplete="off">
           <h2>{title}</h2>
           {mode === "up" && <label>Full name<input value={f.name} onChange={set("name")} autoComplete="name" required /></label>}
-          <label>Email<input type="email" value={f.email} onChange={set("email")} autoComplete="username" required /></label>
+          <label>Email<input type="email" value={f.email} onChange={set("email")} autoComplete="off" required /></label>
           {mode === "reset" && <label>6-digit code<input value={f.code} onChange={set("code")} inputMode="numeric" maxLength={6} required /></label>}
           {mode !== "forgot" && (
             <label>{mode === "reset" ? "New password" : "Password"}
               <input type="password" value={f.password} onChange={set("password")} minLength={mode === "in" ? undefined : 8}
-                autoComplete={mode === "in" ? "current-password" : "new-password"} required />
+                autoComplete="new-password" required />
             </label>
           )}
           {mode === "up" && (
@@ -127,16 +127,6 @@ function Auth({ onIn }) {
           {msg && <p className="ok-msg" role="status">{msg}</p>}
           {err && <p className="err" role="alert">{err}</p>}
           <button className="primary" type="submit" disabled={busy}>{busy ? "Please wait..." : title} <Icon name="arrow" /></button>
-          {mode === "in" && (
-            <div className="demo-box">
-              <small>Reviewer login, click to fill. Front desk staff: create an account.</small>
-              {[["Admin", "admin@citycare.in", "admin1234"]].map(([r, e, pw]) => (
-                <button type="button" key={r} onClick={() => setF({ ...f, email: e, password: pw })}>
-                  <b>{r}</b><span>{e} · {pw}</span>
-                </button>
-              ))}
-            </div>
-          )}
           <div className="auth-links">
             {mode === "in" && <><button type="button" onClick={() => go("up")}>Create an account</button><button type="button" onClick={() => go("forgot")}>Forgot password?</button></>}
             {mode !== "in" && <button type="button" onClick={() => go("in")}>Back to sign in</button>}
