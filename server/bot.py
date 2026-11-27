@@ -48,6 +48,14 @@ TOOLS = ToolsSchema(standard_tools=[FunctionSchema(**spec) for spec in agent.TOO
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST", "PATCH"], allow_headers=["*"])
 
 
+def _masked(rows: list[dict]) -> list[dict]:
+    # The dashboard is public once deployed: never send a full caller number over the API.
+    for r in rows:
+        if r.get("phone"):
+            r["phone"] = r["phone"][:2] + "******" + r["phone"][-2:]
+    return rows
+
+
 @app.get("/api/doctors")
 async def api_doctors():
     return db.list_doctors(conn)
@@ -55,17 +63,17 @@ async def api_doctors():
 
 @app.get("/api/appointments")
 async def api_appointments():
-    return db.list_appointments(conn)
+    return _masked(db.list_appointments(conn))
 
 
 @app.get("/api/callbacks")
 async def api_callbacks():
-    return db.list_callbacks(conn)
+    return _masked(db.list_callbacks(conn))
 
 
 @app.get("/api/calls")
 async def api_calls():
-    return db.list_calls(conn)
+    return _masked(db.list_calls(conn))
 
 
 # ---- Post-call record ----
