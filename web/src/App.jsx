@@ -26,7 +26,18 @@ const time = (iso) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }).replaceAll("/", ".");
 const masked = (p) => (p ? `${p.slice(0, 2)}••• ••${p.slice(-3)}` : "—");
 const plusHour = (iso) => time(new Date(new Date(iso).getTime() + 3600e3));
-const avatar = (name) => `https://api.dicebear.com/9.x/notionists/svg?seed=${encodeURIComponent(name)}&backgroundColor=e6e8ee,def6fa,dcf8ef,fdeadb`;
+// Gender is set explicitly: a seeded random avatar gave women beards and short hair.
+const WOMEN = new Set(["Ananya", "Priya", "Sara", "Kavita", "Neha", "Meera", "Ritu", "Sunita"]);
+const LOOK = {
+  f: "top=bob,bun,curvy,longButNotTooLong,miaWallace,straight01,straight02,straightAndStrand&facialHairProbability=0",
+  m: "top=shortFlat,shortRound,shortWaved,theCaesar,theCaesarAndSidePart,sides,shortCurly&facialHairProbability=45",
+};
+const avatar = (name) => {
+  const look = WOMEN.has(name.replace(/^Dr\.?\s*/, "").split(" ")[0]) ? LOOK.f : LOOK.m;
+  return `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(name)}&${look}` +
+    "&skinColor=d08b5b,ae5d29,edb98a&mouth=smile&eyes=default,happy&eyebrows=default,defaultNatural" +
+    "&clothing=blazerAndShirt,collarAndSweater,shirtCrewNeck&accessoriesProbability=15&backgroundColor=e6e8ee,def6fa,dcf8ef,fdeadb";
+};
 
 // Own photo in /doctors if present, else an illustrated avatar, else initials.
 function Photo({ name, big }) {
