@@ -127,6 +127,14 @@ function Auth({ onIn }) {
           {msg && <p className="ok-msg" role="status">{msg}</p>}
           {err && <p className="err" role="alert">{err}</p>}
           <button className="primary" type="submit" disabled={busy}>{busy ? "Please wait..." : title} <Icon name="arrow" /></button>
+          {mode === "in" && (
+            <div className="demo-box">
+              <small>Reviewer login, click to fill. Front desk staff: create an account.</small>
+              <button type="button" onClick={() => setF({ ...f, email: "admin@citycare.in", password: "admin1234" })}>
+                <b>Admin</b><span>admin@citycare.in · admin1234</span>
+              </button>
+            </div>
+          )}
           <div className="auth-links">
             {mode === "in" && <><button type="button" onClick={() => go("up")}>Create an account</button><button type="button" onClick={() => go("forgot")}>Forgot password?</button></>}
             {mode !== "in" && <button type="button" onClick={() => go("in")}>Back to sign in</button>}

@@ -1,5 +1,5 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://sleeve-feof-conviction-starter.trycloudflare.com/api/:path*" }
+    { "source": "/api/:path*", "destination": "https://racing-items-profession-intense.trycloudflare.com/api/:path*" }
   ]
 }
